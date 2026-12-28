@@ -14,8 +14,35 @@ on:
 permissions:
   contents: read
 
+env:
+  NEXTZXOS_SHA256: 0245d847da440155fb6f55d6cfadc64c0158118d7cea98066395d68f93fb3ab0
+
 jobs:
+  # Seed the shared cache once so both native jobs use the same verified ZIP.
+  distribution:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    steps:
+      - uses: actions/cache@v5
+        id: distro
+        with:
+          path: nextzxos.zip
+          key: nextzxos-${{ env.NEXTZXOS_SHA256 }}
+          lookup-only: true
+      - name: Fetch and verify the official NextZXOS distribution
+        if: steps.distro.outputs.cache-hit != 'true'
+        run: |
+          for delay in 0 2 4 8; do
+            sleep "$delay"
+            if curl -fsSL --max-time 120 -o nextzxos.zip https://www.specnext.com/distro/26.11a/sn-emulator-26.11a.zip &&
+               echo "$NEXTZXOS_SHA256  nextzxos.zip" | sha256sum -c -; then
+              exit 0
+            fi
+          done
+          exit 1
+
   test:
+    needs: distribution
     strategy:
       fail-fast: false
       matrix:
@@ -28,7 +55,6 @@ jobs:
     timeout-minutes: 45
     env:
       ARCH: ${{ matrix.arch }}
-      NEXTZXOS_SHA256: 0245d847da440155fb6f55d6cfadc64c0158118d7cea98066395d68f93fb3ab0
       VERSION: ${{ inputs.version || 'dev' }}
     steps:
       - uses: actions/checkout@v7
@@ -47,17 +73,11 @@ jobs:
       - name: Build LTO reference on the same runner
         if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
         run: docker build --progress=plain --provenance=false -t zx-next-ci:lto baseline
-      - name: Cache the official NextZXOS distribution for both architectures
-        uses: actions/cache@v5
+      - name: Restore the NextZXOS ZIP for verification by JNEXT
+        uses: actions/cache/restore@v5
         with:
           path: nextzxos.zip
           key: nextzxos-${{ env.NEXTZXOS_SHA256 }}
-      - name: Fetch and verify the training distribution
-        run: |
-          if [ ! -f nextzxos.zip ]; then
-            curl -fsSL --retry 3 -o nextzxos.zip https://www.specnext.com/distro/26.11a/sn-emulator-26.11a.zip
-          fi
-          echo "$NEXTZXOS_SHA256  nextzxos.zip" | sha256sum -c -
       - name: Build JNEXT from source
         run: |
           docker build --progress=plain --provenance=false \
