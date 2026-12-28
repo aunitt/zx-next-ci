@@ -42,6 +42,8 @@ jobs:
     needs: [release, build]
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      image: ${{ steps.index.outputs.image }}
     permissions:
       contents: read
       packages: write
@@ -87,11 +89,36 @@ jobs:
           docker buildx imagetools create -t "$IMAGE:$VERSION" \
             "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
       - name: Verify platforms and record the index digest
+        id: index
         run: |
           docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > index.json
           jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]' index.json
           digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' index.json)
           echo "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
-          for arch in amd64 arm64; do
-            docker pull --platform "linux/$arch" "$IMAGE@$digest"
-          done
+          echo "image=$IMAGE@$digest" >> "$GITHUB_OUTPUT"
+
+  # Each runner pulls the shared digest into a clean Docker daemon. This also
+  # tests platform selection and anonymous access from outside the publish job.
+  verify:
+    needs: [release, publish]
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Pull by index digest and run the published image
+        env:
+          IMAGE: ${{ needs.publish.outputs.image }}
+          VERSION: ${{ needs.release.outputs.version }}
+        run: |
+          docker pull "$IMAGE"
+          docker image inspect "$IMAGE" | jq -e '
+            .[0].Config.Labels |
+            .["org.opencontainers.image.revision"] == env.GITHUB_SHA and
+            .["org.opencontainers.image.version"] == env.VERSION'
+          docker run --rm --network none -v "$PWD/tests:/tests:ro" "$IMAGE" sh /tests/smoke.sh

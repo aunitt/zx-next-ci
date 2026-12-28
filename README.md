@@ -7,12 +7,12 @@ Build ZX Spectrum Next programs with [z88dk](https://github.com/z88dk/z88dk), ru
 ## Use a release
 
 ```sh
-image=ghcr.io/aunitt/zx-next-ci:0.1.0
+image=ghcr.io/aunitt/zx-next-ci:0.1.1
 docker run --rm --network none "$image" jnext --version
 docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'
 ```
 
-For reproducible CI runs, replace `:0.1.0` with `@sha256:…` using the full index digest printed by the last command. The index covers both architectures.
+For reproducible CI runs, replace `:0.1.1` with `@sha256:…` using the full index digest printed by the last command. The index covers both architectures.
 
 ## Build and test locally
 
@@ -51,6 +51,8 @@ git tag v0.2.0 origin/main
 git push origin refs/tags/v0.2.0
 ```
 
-The [release workflow](.github/workflows/publish.yml) calls the [same tests](.github/workflows/test.yml) as a pull request. Native runners build each architecture and save the tested images. Only the publish job has package write access. It uses the repository token, verifies the labels and pushes the two platform tags, then combines them into `0.2.0`. It checks both platforms by pulling the index by digest and records the digest in the run summary.
+The [release workflow](.github/workflows/publish.yml) calls the [same tests](.github/workflows/test.yml) as a pull request. Native runners build each architecture and save the tested images. Only the publish job has package write access. It uses the repository token, verifies the labels and pushes the two platform tags, then combines them into `0.2.0`. It records the index digest in the run summary.
+
+Two fresh native runners pull that digest anonymously and repeat the smoke test. If verification fails after publication, the tag already exists. Retry the failed verification jobs for a transient failure or publish a fix under a new version.
 
 The workflow rejects an existing release version. There is no floating `latest` tag. Ordinary branch pushes, pull requests and manual test runs cannot publish.
