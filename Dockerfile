@@ -17,7 +17,10 @@ RUN curl -fsSL --retry 3 -o src.zip \
 # SDL-only release for headless scripts. No Qt, debugger or SD card required.
 RUN cmake -S source -B out -DCMAKE_BUILD_TYPE=Release \
       -DENABLE_QT_UI=OFF -DENABLE_DEBUGGER=OFF -DENABLE_TESTS=OFF \
-      -DJNEXT_WERROR=OFF -DJNEXT_ENABLE_LTO=OFF
+      -DJNEXT_WERROR=OFF -DJNEXT_ENABLE_LTO=ON
+# CMake can fall back to a non-LTO build. Require LTO on the core and final link.
+RUN grep -E '^CXX_FLAGS = .* -flto(=[^ ]+)?( |$)' out/src/core/CMakeFiles/jnext_core.dir/flags.make \
+    && grep -E ' -flto(=[^ ]+)?( |$)' out/CMakeFiles/jnext.dir/link.txt
 ARG JOBS=4
 RUN cmake --build out --target jnext --parallel "$JOBS" \
     && cmake --install out --prefix /stage --strip
