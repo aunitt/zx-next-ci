@@ -3,7 +3,7 @@ FROM z88dk/z88dk@sha256:59feb03408d239f04ca91e8538eed8b9debf4f13e6e72678b7adedfb
 
 FROM toolchain AS build
 WORKDIR /build
-RUN apk add --no-cache cmake ninja-build curl curl-dev libpng-dev openssl-dev sdl3-dev unzip zlib-dev
+RUN apk add --no-cache cmake curl curl-dev libpng-dev openssl-dev sdl3-dev unzip zlib-dev
 
 # The release archive includes the submodules needed for an offline build.
 ARG JNEXT_VERSION=1.5.46
@@ -14,7 +14,7 @@ RUN curl -fsSL --retry 3 -o src.zip \
     && unzip -q src.zip && mv "jnext-$JNEXT_VERSION" source
 
 # SDL-only release for headless scripts. No Qt, debugger or SD card required.
-RUN cmake -S source -B out -G Ninja -DCMAKE_BUILD_TYPE=Release \
+RUN cmake -S source -B out -DCMAKE_BUILD_TYPE=Release \
       -DENABLE_QT_UI=OFF -DENABLE_DEBUGGER=OFF -DENABLE_TESTS=OFF \
       -DJNEXT_WERROR=OFF -DJNEXT_ENABLE_LTO=OFF
 ARG JOBS=4
