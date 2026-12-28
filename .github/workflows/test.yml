@@ -1,0 +1,27 @@
+name: Alpine build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build JNEXT from source
+        run: docker build --progress=plain -t zx-next-ci:test .
+      - name: Compile and run the smoke test
+        run: docker run --rm --network none -v "$PWD/tests:/tests:ro" zx-next-ci:test sh /tests/smoke.sh

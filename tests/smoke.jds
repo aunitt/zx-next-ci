@@ -1,0 +1,1 @@
+on frame 12 do screenshot "screen.png" end
