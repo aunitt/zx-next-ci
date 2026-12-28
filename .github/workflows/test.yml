@@ -25,7 +25,7 @@ jobs:
           - runner: ubuntu-24.04-arm
             arch: arm64
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       ARCH: ${{ matrix.arch }}
       NEXTZXOS_SHA256: 0245d847da440155fb6f55d6cfadc64c0158118d7cea98066395d68f93fb3ab0
@@ -34,6 +34,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Prepare the fixed seven examples and time the pull proxy
+        if: github.event_name == 'pull_request'
+        run: bash .github/bench-seven.sh setup
+      - name: Check out the merged LTO build
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        uses: actions/checkout@v7
+        with:
+          ref: 378ad3673bf64e12b2fe00f7beb20c9daa0eef47
+          path: baseline
+          persist-credentials: false
+      - name: Build LTO reference on the same runner
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        run: docker build --progress=plain --provenance=false -t zx-next-ci:lto baseline
       - name: Cache the official NextZXOS distribution for both architectures
         uses: actions/cache@v5
         with:
@@ -55,6 +68,9 @@ jobs:
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "zx-next-ci:$ARCH")" = "linux/$ARCH"
       - name: Compile and run the smoke test
         run: docker run --rm --network none -v "$PWD/tests:/tests:ro" "zx-next-ci:$ARCH" sh /tests/smoke.sh
+      - name: Test the seven examples and measure AMD64 wall times
+        if: github.event_name == 'pull_request'
+        run: bash .github/bench-seven.sh run
       - name: Save the tested release image
         if: inputs.version != ''
         run: docker save "zx-next-ci:$ARCH" | gzip -1 > "$ARCH.tar.gz"
