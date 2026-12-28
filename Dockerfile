@@ -1,5 +1,6 @@
-# z88dk 3e7b1f9af0, Alpine 3.25.1 (amd64 and arm64)
-FROM z88dk/z88dk@sha256:59feb03408d239f04ca91e8538eed8b9debf4f13e6e72678b7adedfb1e8d5dea AS toolchain
+# z88dk 28293, Alpine 3.25.1 (amd64 and arm64)
+FROM z88dk/z88dk@sha256:7c886a2dff2c7d10312ac7c13d852608cf4ce0fb6f20e1d8f08add34b41d3589 AS toolchain
+RUN zcc 2>&1 | head -n 1 | grep -F 'v28293-fb660b8914-'
 
 FROM toolchain AS build
 WORKDIR /build

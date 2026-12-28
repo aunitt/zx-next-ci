@@ -7,12 +7,12 @@ Build ZX Spectrum Next programs with [z88dk](https://github.com/z88dk/z88dk), ru
 ## Use a release
 
 ```sh
-image=ghcr.io/aunitt/zx-next-ci:0.1.1
+image=ghcr.io/aunitt/zx-next-ci:0.1.2
 docker run --rm --network none "$image" jnext --version
 docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'
 ```
 
-For reproducible CI runs, replace `:0.1.1` with `@sha256:…` using the full index digest printed by the last command. The index covers both architectures.
+For reproducible CI runs, replace `:0.1.2` with `@sha256:…` using the full index digest printed by the last command. The index covers both architectures.
 
 ## Build and test locally
 
@@ -36,7 +36,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 ## Build inputs
 
-- The [Dockerfile](Dockerfile) pins the multi-platform z88dk image by digest (revision `3e7b1f9af0`, Alpine 3.25.1).
+- The [Dockerfile](Dockerfile) pins the multi-platform z88dk image by digest and checks for build 28293 (revision [`fb660b8914`](https://github.com/z88dk/z88dk/commit/fb660b891432ad15f865be9f0302b5c4a501e866), Alpine 3.25.1).
 - The builder verifies the SHA-256 of the [JNEXT 1.5.46 source archive](https://github.com/jorgegv/jnext/releases/tag/v1.5.46), which includes its submodules. It builds the SDL version without the Qt UI or interactive debugger. Scripted screenshots work through the headless interface.
 - The final stage starts from the same z88dk image, installs ImageMagick and runtime libraries, and copies the emulator and its licence notices. CMake and the JNEXT source tree stay in the builder.
 - Alpine package revisions can change between builds. Use a new release version for a rebuild.
