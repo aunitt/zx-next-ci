@@ -33,6 +33,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Measure previous setup and both pulls
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        run: bash .github/bench-seven.sh setup
       - name: Build JNEXT from source
         run: |
           docker build --progress=plain --provenance=false \
@@ -43,6 +46,9 @@ jobs:
           test "$(docker image inspect --format '{{.Os}}/{{.Architecture}}' "zx-next-ci:$ARCH")" = "linux/$ARCH"
       - name: Compile and run the smoke test
         run: docker run --rm --network none -v "$PWD/tests:/tests:ro" "zx-next-ci:$ARCH" sh /tests/smoke.sh
+      - name: Compare seven examples on this runner
+        if: github.event_name == 'pull_request' && matrix.arch == 'amd64'
+        run: bash .github/bench-seven.sh run
       - name: Save the tested release image
         if: inputs.version != ''
         run: docker save "zx-next-ci:$ARCH" | gzip -1 > "$ARCH.tar.gz"
