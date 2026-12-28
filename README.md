@@ -38,6 +38,7 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 - The [Dockerfile](Dockerfile) pins the multi-platform z88dk image by digest and checks for build 28293 (revision [`fb660b8914`](https://github.com/z88dk/z88dk/commit/fb660b891432ad15f865be9f0302b5c4a501e866), Alpine 3.25.1).
 - The builder verifies the SHA-256 of the [JNEXT 1.5.46 source archive](https://github.com/jorgegv/jnext/releases/tag/v1.5.46), which includes its submodules. It builds the SDL version without the Qt UI or interactive debugger. Scripted screenshots work through the headless interface.
+- The Dockerfile requires link-time optimisation (LTO) for the JNEXT core and final executable. Profile-guided optimisation (PGO) stays off. The published 0.1.2 image has both optimisations off.
 - The final stage starts from the same z88dk image, installs ImageMagick and runtime libraries, and copies the emulator and its licence notices. CMake and the JNEXT source tree stay in the builder.
 - Alpine package revisions can change between builds. Use a new release version for a rebuild.
 
