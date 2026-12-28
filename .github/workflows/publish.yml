@@ -1,0 +1,97 @@
+name: Publish to GHCR
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency: publish-${{ github.ref }}
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.validate.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require an exact release tag on main
+        id: validate
+        run: |
+          [[ ${#GITHUB_REF_NAME} -le 123 && "$GITHUB_REF_NAME" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || {
+            echo "::error::Expected a tag like v1.2.3"
+            exit 1
+          }
+          git merge-base --is-ancestor HEAD origin/main || {
+            echo "::error::Release commit must be on main"
+            exit 1
+          }
+          echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: release
+    uses: ./.github/workflows/test.yml
+    with:
+      version: ${{ needs.release.outputs.version }}
+
+  publish:
+    needs: [release, build]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}
+      VERSION: ${{ needs.release.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: image-*
+          merge-multiple: true
+      - name: Load both tested images
+        run: |
+          for arch in amd64 arm64; do
+            docker load -i "$arch.tar.gz"
+            docker image inspect "zx-next-ci:$arch" | jq -e --arg arch "$arch" '
+              .[0] | .Os == "linux" and .Architecture == $arch and
+              .Config.Labels["org.opencontainers.image.revision"] == env.GITHUB_SHA and
+              .Config.Labels["org.opencontainers.image.version"] == env.VERSION'
+          done
+      - name: Sign in and prevent overwriting a release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          # GHCR returns 404 until the first version creates the package.
+          if gh api --paginate "/users/$GITHUB_REPOSITORY_OWNER/packages/container/${GITHUB_REPOSITORY#*/}/versions" \
+              --jq '.[].metadata.container.tags[]' > tags 2> api-error; then
+            if grep -Fxq "$VERSION" tags; then
+              echo "::error::Version $VERSION already exists"
+              exit 1
+            fi
+          elif ! grep -q 'HTTP 404' api-error; then
+            cat api-error >&2
+            exit 1
+          fi
+      - name: Publish both architectures under one version
+        run: |
+          for arch in amd64 arm64; do
+            docker tag "zx-next-ci:$arch" "$IMAGE:$VERSION-$arch"
+            docker push "$IMAGE:$VERSION-$arch"
+          done
+          docker buildx imagetools create -t "$IMAGE:$VERSION" \
+            "$IMAGE:$VERSION-amd64" "$IMAGE:$VERSION-arm64"
+      - name: Verify platforms and record the index digest
+        run: |
+          docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' > index.json
+          jq -e '[.manifests[].platform | .os + "/" + .architecture] | sort == ["linux/amd64","linux/arm64"]' index.json
+          digest=$(jq -er '.digest | select(test("^sha256:[a-f0-9]{64}$"))' index.json)
+          echo "$IMAGE@$digest" | tee -a "$GITHUB_STEP_SUMMARY"
+          for arch in amd64 arm64; do
+            docker pull --platform "linux/$arch" "$IMAGE@$digest"
+          done

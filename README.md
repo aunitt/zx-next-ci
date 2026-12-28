@@ -2,9 +2,19 @@
 
 [![Alpine build](https://github.com/aunitt/zx-next-ci/actions/workflows/test.yml/badge.svg)](https://github.com/aunitt/zx-next-ci/actions/workflows/test.yml)
 
-Build ZX Spectrum Next programs with [z88dk](https://github.com/z88dk/z88dk), run them in [JNEXT](https://github.com/jorgegv/jnext) and check screenshots with ImageMagick. The [workflow](.github/workflows/test.yml) builds and tests Linux images on native AMD64 and ARM64 runners. It does not publish images.
+Build ZX Spectrum Next programs with [z88dk](https://github.com/z88dk/z88dk), run them in [JNEXT](https://github.com/jorgegv/jnext) and check screenshots with ImageMagick. Docker selects Linux AMD64 or ARM64 automatically from the same [GHCR package](https://github.com/users/aunitt/packages/container/package/zx-next-ci).
 
-## Try it
+## Use a release
+
+```sh
+image=ghcr.io/aunitt/zx-next-ci:0.1.0
+docker run --rm --network none "$image" jnext --version
+docker buildx imagetools inspect "$image" --format '{{.Manifest.Digest}}'
+```
+
+For reproducible CI runs, replace `:0.1.0` with `@sha256:…` using the full index digest printed by the last command. The index covers both architectures.
+
+## Build and test locally
 
 From this checkout with Docker running, run
 
@@ -29,4 +39,18 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 - The [Dockerfile](Dockerfile) pins the multi-platform z88dk image by digest (revision `3e7b1f9af0`, Alpine 3.25.1).
 - The builder verifies the SHA-256 of the [JNEXT 1.5.46 source archive](https://github.com/jorgegv/jnext/releases/tag/v1.5.46), which includes its submodules. It builds the SDL version without the Qt UI or interactive debugger. Scripted screenshots work through the headless interface.
 - The final stage starts from the same z88dk image, installs ImageMagick and runtime libraries, and copies the emulator and its licence notices. CMake and the JNEXT source tree stay in the builder.
-- Alpine package revisions can change between builds. For repeatable downstream runs, pin a tested image by its digest once one is published.
+- Alpine package revisions can change between builds. Use a new release version for a rebuild.
+
+## Publish a release
+
+Push a new `vMAJOR.MINOR.PATCH` tag on a commit already on `main`. For example, to release version 0.2.0 from the current main branch, run
+
+```sh
+git fetch origin main --tags
+git tag v0.2.0 origin/main
+git push origin refs/tags/v0.2.0
+```
+
+The [release workflow](.github/workflows/publish.yml) calls the [same tests](.github/workflows/test.yml) as a pull request. Native runners build each architecture and save the tested images. Only the publish job has package write access. It uses the repository token, verifies the labels and pushes the two platform tags, then combines them into `0.2.0`. It checks both platforms by pulling the index by digest and records the digest in the run summary.
+
+The workflow rejects an existing release version. There is no floating `latest` tag. Ordinary branch pushes, pull requests and manual test runs cannot publish.
