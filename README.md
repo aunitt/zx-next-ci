@@ -46,9 +46,9 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 Each native builder runs [JNEXT’s PGO build](https://github.com/jorgegv/jnext/blob/v1.5.46/tools/pgo-build.sh) with the same SDL Release settings for both passes. GCC instruments the first binary, then uses the resulting profiles to optimise the second. The build checks for an emulator profile and verifies the compiler and linker flags.
 
-The builder fetches the official NextZXOS 26.11a ZIP using [JNEXT’s pinned distribution and checksum](https://github.com/jorgegv/jnext/blob/v1.5.46/src/core/sdcard_provisioner.cpp). Actions caches the ZIP by SHA-256 and checks it on every restore. Docker caches the download layer locally. Training runs offline with a disposable SD card created by JNEXT. No personal card is needed.
+The builder fetches the official NextZXOS 26.11a ZIP using [JNEXT’s pinned distribution and checksum](https://github.com/jorgegv/jnext/blob/v1.5.46/src/core/sdcard_provisioner.cpp). A single Actions job caches the ZIP by SHA-256 for both native runners and retries failed downloads or checksum mismatches. Each builder verifies the ZIP again using JNEXT’s own fetcher. Docker caches the download layer locally. Training runs offline with a disposable SD card created by JNEXT. No personal card is needed.
 
-The [upstream trainer](https://github.com/jorgegv/jnext/blob/v1.5.46/tools/pgo-train.sh) runs headless with `JNEXT_PGO_NO_GUI=1`. We omit the AY, BeanBros audio, beeper tape and MOD player workloads. The remaining workloads include boot, graphics and a checked DMA run. The seven examples are reserved for benchmarking. The distribution, SD card, profiles and instrumented binary stay out of the runtime image and release artifacts.
+The [upstream trainer](https://github.com/jorgegv/jnext/blob/v1.5.46/tools/pgo-train.sh) runs headless with `JNEXT_PGO_NO_GUI=1`. We omit the AY, BeanBros audio, beeper tape and MOD player workloads. The build checks for 19 profiled runs, including boot, graphics and a checked DMA run. The seven examples are reserved for benchmarking. The distribution, SD card, profiles and instrumented binary stay out of the runtime image and release artifacts.
 
 ## Publish a release
 
