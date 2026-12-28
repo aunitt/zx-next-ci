@@ -28,11 +28,23 @@ jobs:
     timeout-minutes: 30
     env:
       ARCH: ${{ matrix.arch }}
+      NEXTZXOS_SHA256: 0245d847da440155fb6f55d6cfadc64c0158118d7cea98066395d68f93fb3ab0
       VERSION: ${{ inputs.version || 'dev' }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - name: Cache the official NextZXOS distribution for both architectures
+        uses: actions/cache@v5
+        with:
+          path: nextzxos.zip
+          key: nextzxos-${{ env.NEXTZXOS_SHA256 }}
+      - name: Fetch and verify the training distribution
+        run: |
+          if [ ! -f nextzxos.zip ]; then
+            curl -fsSL --retry 3 -o nextzxos.zip https://www.specnext.com/distro/26.11a/sn-emulator-26.11a.zip
+          fi
+          echo "$NEXTZXOS_SHA256  nextzxos.zip" | sha256sum -c -
       - name: Build JNEXT from source
         run: |
           docker build --progress=plain --provenance=false \

@@ -38,9 +38,17 @@ docker run --rm --network none --user "$(id -u):$(id -g)" -e HOME=/tmp \
 
 - The [Dockerfile](Dockerfile) pins the multi-platform z88dk image by digest and checks for build 28293 (revision [`fb660b8914`](https://github.com/z88dk/z88dk/commit/fb660b891432ad15f865be9f0302b5c4a501e866), Alpine 3.25.1).
 - The builder verifies the SHA-256 of the [JNEXT 1.5.46 source archive](https://github.com/jorgegv/jnext/releases/tag/v1.5.46), which includes its submodules. It builds the SDL version without the Qt UI or interactive debugger. Scripted screenshots work through the headless interface.
-- The Dockerfile requires link-time optimisation (LTO) for the JNEXT core and final executable. Profile-guided optimisation (PGO) stays off. The published 0.1.2 image has both optimisations off.
+- The Dockerfile requires link-time optimisation (LTO) for the JNEXT core and final executable. It also trains a profile per architecture for profile-guided optimisation (PGO). The published 0.1.2 image has both optimisations off.
 - The final stage starts from the same z88dk image, installs ImageMagick and runtime libraries, and copies the emulator and its licence notices. CMake and the JNEXT source tree stay in the builder.
 - Alpine package revisions can change between builds. Use a new release version for a rebuild.
+
+## Headless PGO training
+
+Each native builder runs [JNEXT’s PGO build](https://github.com/jorgegv/jnext/blob/v1.5.46/tools/pgo-build.sh) with the same SDL Release settings for both passes. GCC instruments the first binary, then uses the resulting profiles to optimise the second. The build checks for an emulator profile and verifies the compiler and linker flags.
+
+The builder fetches the official NextZXOS 26.11a ZIP using [JNEXT’s pinned distribution and checksum](https://github.com/jorgegv/jnext/blob/v1.5.46/src/core/sdcard_provisioner.cpp). Actions caches the ZIP by SHA-256 and checks it on every restore. Docker caches the download layer locally. Training runs offline with a disposable SD card created by JNEXT. No personal card is needed.
+
+The [upstream trainer](https://github.com/jorgegv/jnext/blob/v1.5.46/tools/pgo-train.sh) runs headless with `JNEXT_PGO_NO_GUI=1`. We omit the AY, BeanBros audio, beeper tape and MOD player workloads. The remaining workloads include boot, graphics and a checked DMA run. The seven examples are reserved for benchmarking. The distribution, SD card, profiles and instrumented binary stay out of the runtime image and release artifacts.
 
 ## Publish a release
 
